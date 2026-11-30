@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Gmail: preserve a draft's subject when `drafts update` omits `--subject` and does not specify a reply target.
+
 ## 0.49.0 - 2026-12-09
 
 **Highlights:** Sort Gmail searches by newest matching messages, download Drive files through bounded MCP artifacts, and use Calendar labels and Docs dropdowns, with auth recovery improvements and tracking-worker security updates.
