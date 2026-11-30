@@ -324,6 +324,7 @@ type draftComposeInput struct {
 	CcProvided       bool
 	BccProvided      bool
 	Subject          string
+	KeepSubject      bool
 	Body             string
 	BodyHTML         string
 	ReplyToMessageID string
@@ -363,7 +364,7 @@ func (c draftComposeInput) validate() error {
 		strings.TrimSpace(c.ReplyToThreadID) == "" {
 		return usage("--reply-all requires --reply-to-message-id or --thread-id")
 	}
-	if strings.TrimSpace(c.Subject) == "" &&
+	if !c.KeepSubject && strings.TrimSpace(c.Subject) == "" &&
 		strings.TrimSpace(c.ReplyToMessageID) == "" &&
 		strings.TrimSpace(c.ReplyToThreadID) == "" {
 		return usage("required: --subject")
@@ -477,7 +478,7 @@ func buildDraftMessage(ctx context.Context, svc *gmail.Service, account string, 
 		return nil, draftThreading{}, nil, err
 	}
 	subject := input.Subject
-	if strings.TrimSpace(subject) == "" {
+	if !input.KeepSubject && strings.TrimSpace(subject) == "" {
 		subject = autoReplySubject("", info.Subject)
 	}
 
@@ -906,7 +907,7 @@ type GmailDraftsUpdateCmd struct {
 	To               *string  `name:"to" help:"Recipients (comma-separated; omit to keep existing)"`
 	Cc               string   `name:"cc" help:"CC recipients (comma-separated; omit to keep existing, empty to clear)"`
 	Bcc              string   `name:"bcc" help:"BCC recipients (comma-separated; omit to keep existing, empty to clear)"`
-	Subject          string   `name:"subject" help:"Subject (required)"`
+	Subject          string   `name:"subject" help:"Subject (omit to keep existing)"`
 	Body             string   `name:"body" help:"Body (plain text; required unless --body-html is set)"`
 	BodyFile         string   `name:"body-file" help:"Body file path (plain text; '-' for stdin)"`
 	BodyHTML         string   `name:"body-html" help:"Body (HTML; optional)"`
@@ -926,6 +927,7 @@ type GmailDraftsUpdateCmd struct {
 	composeTextHTMLOptions  `embed:""`
 	ccProvided              bool
 	bccProvided             bool
+	subjectProvided         bool
 }
 
 func (c *GmailDraftsUpdateCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -985,6 +987,7 @@ func (c *GmailDraftsUpdateCmd) runCompose(ctx context.Context, flags *RootFlags)
 		CcProvided:              ccWasSet,
 		BccProvided:             bccWasSet,
 		Subject:                 c.Subject,
+		KeepSubject:             !c.subjectProvided && c.Subject == "" && replyToMessageID == "" && threadID == "",
 		Body:                    body,
 		BodyHTML:                htmlBody,
 		ReplyToMessageID:        replyToMessageID,
@@ -1017,6 +1020,7 @@ func (c *GmailDraftsUpdateCmd) runCompose(ctx context.Context, flags *RootFlags)
 		"to_keep_existing":          !toWasSet && !input.ReplyAll,
 		"cc_keep_existing":          !ccWasSet && !input.ReplyAll,
 		"bcc_keep_existing":         !bccWasSet && !input.ReplyAll,
+		"subject_keep_existing":     input.KeepSubject,
 		"to":                        toRecipients,
 		"cc":                        ccRecipients,
 		"bcc":                       bccRecipients,
@@ -1051,7 +1055,7 @@ func (c *GmailDraftsUpdateCmd) runCompose(ctx context.Context, flags *RootFlags)
 	existingInReplyTo := ""
 	existingReferences := ""
 	var existingPayload *gmail.MessagePart
-	// Recipients, reply lineage and attachment carry-forward are built from the
+	// Subject, recipients, reply lineage and attachment carry-forward are built from the
 	// stored draft, so those updates cannot proceed without it.
 	requireExistingDraft := input.needsExistingRecipients() || strings.TrimSpace(replyToMessageID) == "" || preserveAttachments
 	// An update carrying no HTML body can silently drop the draft's stored one,
@@ -1077,6 +1081,9 @@ func (c *GmailDraftsUpdateCmd) runCompose(ctx context.Context, flags *RootFlags)
 		}
 	}
 	input.keepDraftRecipients(existingPayload)
+	if input.KeepSubject {
+		input.Subject = headerValue(existingPayload, "Subject")
+	}
 
 	// gmail drafts update rebuilds the whole message, so updating a rich-text
 	// draft with only a plain body silently drops its text/html part — Gmail
