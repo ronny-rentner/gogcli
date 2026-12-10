@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,13 +15,13 @@ const apiBaseURLEnv = "GOG_GOOGLE_API_BASE_URL"
 type apiBaseURLContextKey struct{}
 
 var (
-	errInvalidAPIBaseURL   = errors.New("want http(s)://host[:port] without path, query, or credentials")
+	errInvalidAPIBaseURL   = errors.New("want http(s)://host[:port] or unix:///absolute/socket/path without query or credentials")
 	errCrossOriginRedirect = errors.New("refuse cross-origin redirect from " + apiBaseURLEnv + " request")
 )
 
 // WithAPIBaseURL validates a GOG_GOOGLE_API_BASE_URL value and stores it in
-// ctx. A blank value leaves ctx unchanged. Path prefixes are rejected so the
-// original request path is forwarded unchanged.
+// ctx. A blank value leaves ctx unchanged. HTTP path prefixes are rejected so
+// the original request path is forwarded unchanged; Unix paths name sockets.
 func WithAPIBaseURL(ctx context.Context, raw string) (context.Context, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -29,8 +30,15 @@ func WithAPIBaseURL(ctx context.Context, raw string) (context.Context, error) {
 
 	// The value may hold credentials, so errors never repeat it.
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil ||
-		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return ctx, fmt.Errorf("invalid %s: %w", apiBaseURLEnv, errInvalidAPIBaseURL)
+	}
+
+	if u.Scheme == "unix" && u.Host == "" && strings.HasPrefix(u.Path, "/") {
+		return context.WithValue(ctx, apiBaseURLContextKey{}, &url.URL{Scheme: u.Scheme, Path: u.Path}), nil
+	}
+
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || (u.Path != "" && u.Path != "/") {
 		return ctx, fmt.Errorf("invalid %s: %w", apiBaseURLEnv, errInvalidAPIBaseURL)
 	}
 
@@ -78,6 +86,16 @@ func apiBaseURLHTTPClient(ctx context.Context) (*http.Client, bool) {
 	}
 
 	transport := &apiBaseURLTransport{base: quotaProjectTransportFromContext(ctx, newBaseTransport()), baseURL: baseURL}
+	if baseURL.Scheme == "unix" {
+		socketTransport := newBaseTransport()
+		socketTransport.Proxy = nil
+		socketTransport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, "unix", baseURL.Path)
+		}
+		transport.relay = quotaProjectTransportFromContext(ctx, socketTransport)
+		transport.baseURL = &url.URL{Scheme: "http", Host: "localhost"}
+	}
 
 	return &http.Client{Transport: readOnlyTransportFromContext(ctx, NewRetryTransport(transport))}, true
 }
@@ -90,6 +108,7 @@ func apiBaseURLHTTPClient(ctx context.Context) (*http.Client, bool) {
 // http.Client.CheckRedirect, so the check lives here.
 type apiBaseURLTransport struct {
 	base    http.RoundTripper
+	relay   http.RoundTripper
 	baseURL *url.URL
 }
 
@@ -113,7 +132,12 @@ func (t *apiBaseURLTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	out.URL.Host = t.baseURL.Host
 	out.Host = t.baseURL.Host
 
-	resp, err := t.base.RoundTrip(out)
+	relay := t.relay
+	if relay == nil {
+		relay = t.base
+	}
+
+	resp, err := relay.RoundTrip(out)
 	if resp != nil {
 		// Callers see the Google URL they asked for. A redirect to the base
 		// URL's own origin is mapped back to that Google origin, so it is

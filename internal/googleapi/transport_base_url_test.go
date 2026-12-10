@@ -3,9 +3,11 @@ package googleapi
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -255,6 +257,64 @@ func TestAPIBaseURLReadOnlyPOSTFollowsRelayRedirect(t *testing.T) {
 	_ = resp.Body.Close()
 }
 
+func TestAPIBaseURLUnixSocketWithoutCredentials(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "api.sock")
+	var listenConfig net.ListenConfig
+
+	listener, err := listenConfig.Listen(t.Context(), "unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	relay := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RequestURI() != "/gmail/v1/users/me/profile?alt=json" {
+			t.Errorf("request URI = %q", r.URL.RequestURI())
+		}
+
+		if r.Header.Get("Authorization") != "" {
+			t.Error("received credentials from client")
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	if closeErr := relay.Listener.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+
+	relay.Listener = listener
+
+	relay.Start()
+	defer relay.Close()
+
+	ctx, err := WithAPIBaseURL(context.Background(), "unix://"+socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client, err := NewHTTPClientForScopes(ctx, "gmail", "test@example.com", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://gmail.googleapis.com/gmail/v1/users/me/profile?alt=json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if resp.StatusCode != http.StatusNoContent {
+		t.Errorf("status = %d, want 204", resp.StatusCode)
+	}
+}
+
 func TestWithAPIBaseURLRejectsInvalidValues(t *testing.T) {
 	for _, raw := range []string{
 		"127.0.0.1:18080",
@@ -266,6 +326,10 @@ func TestWithAPIBaseURLRejectsInvalidValues(t *testing.T) {
 		"http://leaky-user@127.0.0.1",
 		"http://:18080",
 		"http://127.0.0.1:leaky-port",
+		"unix:relative.sock",
+		"unix://host/socket",
+		"unix:///socket?query=1",
+		"unix:///socket#fragment",
 	} {
 		_, err := WithAPIBaseURL(context.Background(), raw)
 		if err == nil {

@@ -130,6 +130,9 @@ downloads from non-googleapis.com URLs are not redirected, and `gog auth` comman
 still talk to Google directly. Invalid values fail
 with a usage error.
 
+Set `GOG_GOOGLE_API_BASE_URL=unix:///absolute/path/to/api.sock` to connect to the
+relay through a Unix socket instead. This mode also needs no gog credentials.
+
 Consumer Google accounts work with user-facing APIs. Admin Directory, Cloud
 Identity Groups, Chat, Keep, and domain-wide delegation require a managed
 Google Workspace domain. The [Workspace Admin guide](docs/workspace-admin.md)
