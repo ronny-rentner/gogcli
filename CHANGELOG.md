@@ -4,6 +4,7 @@
 
 - Google APIs: accept `unix:///absolute/socket/path` in `GOG_GOOGLE_API_BASE_URL` for credential-free requests through a Unix socket.
 - Gmail: preserve a draft's subject when `drafts update` omits `--subject` and does not specify a reply target.
+- Gmail: preserve a draft's sender when `drafts update` omits `--from` and does not specify a new reply target.
 
 ## 0.49.0 - 2026-12-09
 

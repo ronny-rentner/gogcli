@@ -38,6 +38,7 @@ gog --readonly --account user@example.com gmail search 'newer_than:7d' --max 10 
 | `history` | Gmail history |
 | `import` | Import an RFC822/EML message into Gmail |
 | `labels` | Label operations |
+| `link` | Resolve a [link:N] marker from sanitized output to its full URL |
 | `mark-read` | Mark messages as read |
 | `messages` | Message operations |
 | `raw` | Dump raw Gmail API response as JSON (Users.Messages.Get; lossless; for scripting and LLM consumption) |

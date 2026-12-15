@@ -1081,6 +1081,14 @@ func (c *GmailDraftsUpdateCmd) runCompose(ctx context.Context, flags *RootFlags)
 		}
 	}
 	input.keepDraftRecipients(existingPayload)
+	if strings.TrimSpace(input.From) == "" && replyToMessageID == "" && threadID == "" {
+		sender := bareEmail(headerValue(existingPayload, "From"))
+		if strings.EqualFold(sender, account) {
+			input.AutoFromAddressedAlias = false
+		} else {
+			input.From = sender
+		}
+	}
 	if input.KeepSubject {
 		input.Subject = headerValue(existingPayload, "Subject")
 	}

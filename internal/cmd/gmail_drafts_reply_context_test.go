@@ -31,6 +31,8 @@ func newDraftReplyContextServer(t *testing.T, cfg *draftReplyContextServer) *htt
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
+		case r.URL.Path == "/gmail/v1/users/me/settings/sendAs" && r.Method == http.MethodGet:
+			sendAsListHandler(w)
 		case strings.HasSuffix(r.URL.Path, "/gmail/v1/users/me/drafts/d1") && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id": "d1",
@@ -186,6 +188,55 @@ func TestGmailDraftsUpdateCmd_RepeatedUpdatesStayClean(t *testing.T) {
 		if cfg.posted.Message.ThreadId != "tSolo" {
 			t.Fatalf("round %d thread drifted: %q", i, cfg.posted.Message.ThreadId)
 		}
+	}
+}
+
+func TestGmailDraftsUpdateCmd_ReplySender(t *testing.T) {
+	t.Setenv("GOG_GMAIL_AUTO_FROM_ADDRESSED_ALIAS", "1")
+	body := writeTempFile(t, "body.txt", "Updated reply")
+	for _, tt := range []struct {
+		name   string
+		sender string
+		args   []string
+		want   string
+	}{
+		{name: "keep alias", sender: `"Alias" <alias@example.com>`, want: "alias@example.com"},
+		{name: "explicit override", sender: "alias@example.com", args: []string{"--from", "me@example.com"}, want: "me@example.com"},
+		{name: "quote keeps primary", sender: "me@example.com", args: []string{"--quote"}, want: "me@example.com"},
+		{name: "new reply target", sender: "me@example.com", args: []string{"--reply-to-message-id", "mOrig"}, want: "alias@example.com"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &draftReplyContextServer{
+				existingThread: "tReal",
+				existingHeaders: []map[string]any{
+					{"name": "From", "value": tt.sender},
+					{"name": "To", "value": "alice@example.com, bob@example.com"},
+					{"name": "In-Reply-To", "value": "<orig@example.com>"},
+				},
+				threads: map[string][]map[string]any{
+					"tReal": {{
+						"id": "mOrig", "threadId": "tReal", "internalDate": "1000",
+						"payload": map[string]any{
+							"mimeType": "text/plain",
+							"headers": []map[string]any{
+								{"name": "Message-ID", "value": "<orig@example.com>"},
+								{"name": "From", "value": "alice@example.com"},
+								{"name": "To", "value": "alias@example.com"},
+							},
+							"body": map[string]any{"data": base64.RawURLEncoding.EncodeToString([]byte("Original"))},
+						},
+					}},
+				},
+			}
+			srv := newDraftReplyContextServer(t, cfg)
+			args := append([]string{"d1", "--subject", "Re: hi", "--body-file", body}, tt.args...)
+			if err := runReplyCtxUpdate(t, srv, io.Discard, args...); err != nil {
+				t.Fatal(err)
+			}
+			if got := headerLines(cfg.rawPosted(t), "From"); len(got) != 1 || bareEmail(got[0]) != tt.want {
+				t.Fatalf("From = %q, want %s", got, tt.want)
+			}
+		})
 	}
 }
 
