@@ -6,6 +6,43 @@
 - Gmail: preserve a draft's subject when `drafts update` omits `--subject` and does not specify a reply target.
 - Gmail: preserve a draft's sender when `drafts update` omits `--from` and does not specify a new reply target.
 
+## 0.50.1 - 2026-12-22
+
+**Highlights:** An empty `--account` could permanently delete a Drive file under the default account with `--force --permanent`. This safety fix stops the command before account selection. `gmail search --newest` also rejects incomplete cursors and stops on repeated page tokens.
+
+The `--force --permanent` combination was affected from v0.11.0 through v0.50.0. Earlier releases deleted files permanently without `--permanent`. An empty `--account` could fall back to `GOG_ACCOUNT` as early as v0.1.0 or to a saved default account starting in v0.5.3.
+
+**For scripts:** To use a default, omit the option instead of passing an empty value. If a specific account is required, stop the script when the account is blank. Missing, empty and whitespace-only values now exit with code 2 unless the command explicitly accepts them. See the [automation guide](https://github.com/openclaw/gogcli/blob/v0.50.1/docs/automation.md) for the rule and each command’s `--help` or [command reference](https://github.com/openclaw/gogcli/tree/v0.50.1/docs/commands) for fields you can still clear. For example, `gog tasks update LIST TASK --notes ''` clears the notes.
+
+- CLI: reject blank options and targets before running commands. An empty `--account` could permanently delete a Drive file under the default account. Help takes precedence over malformed arguments, including in the safety profile build helper. Options accept negative numbers and dash-leading text with a space. (#1428)
+- Gmail: reject incomplete `search --newest` cursors before fetching mail and stop when a scan encounters a repeated message page token.
+- Backup: reduce memory use when formatting large JSONL shards with `backup cat --pretty`.
+- Docs: rewrite the README around real example output, reorganize the documentation site with every guide in the menu, and move the OAuth service table to its own page. Maintainer notes and generator markers no longer appear on published pages.
+- Docs: show the full Homebrew install command on narrow phones. (#1427)
+- Development: update Wrangler and Vite for tracking worker checks. (#1424)
+- Wait seven days before Dependabot proposes new Go module and GitHub Actions versions.
+- Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.
+
+## 0.50.0 - 2026-12-21
+
+**Highlights:** Prevent duplicate Gmail sends after server errors, request mailbox access without settings permissions, and sort Chat spaces by recent activity. This release also includes Go and Node.js security fixes.
+
+- Gmail: stop `send`, `reply`, `forward`, `drafts send`, `drafts create`/`reply`/`forward`, `import`, and `api call` on the matching Gmail methods from replaying the whole request after a Gmail server error (5xx), which could deliver the same email twice or leave a duplicate draft; rate-limit and auth retries, and resumable-upload chunk recovery, are unchanged. (#1383, #1384) Thanks @thomaswillner.
+- Auth: request Gmail mailbox modification without settings scopes with `--gmail-scope modify`, including on reauthorization and service accounts. (#1390) Thanks @ellingtonsp.
+- Chat: show `lastActiveTime` when available and sort spaces newest first with `chat spaces list --all --sort recent`. (#1379) Thanks @Atcold.
+- Gmail and Chat: keep commas in attachment paths for sends and Gmail draft changes. Repeat `--attach` once per file instead of using comma lists. Empty values preserve existing draft attachments. (#1388) Thanks @remote-controlled-man.
+- Chat: add stable `senderName` and `senderType` identifiers to message and thread JSON, so scripts can distinguish senders independently of display names. (#1373) Thanks @speedxy.
+- Sheets: quote whole-tab A1 references to distinguish tab titles from cells and named ranges. (#1389) Thanks @remote-controlled-man.
+- Contacts: prefer an exact match on any email address over an earlier prefix match in `contacts get`. (#1393) Thanks @remote-controlled-man.
+- Forms: keep commas inside repeated `forms add-question --option` and `--correct` values, so choices like "Yes, no problem" are no longer split into separate options. (#1372) Thanks @giuseppebisemi.
+- Chat: upload `.md` files as `text/markdown` while keeping content detection for other attachments. (#1394) Thanks @Mathuv.
+- Docs: accept all-image selectors such as `!(*)` in `docs sed --dry-run` while still reporting malformed text patterns.
+- Search Console: normalize deprecated `searchType` inputs to `type` without sending both fields, and preserve the API's `scope` in JSON requests. (#1385) Thanks @adameq.
+- Dependencies: refresh Google and MCP clients, networking and telemetry libraries, Go build tooling, and tracking-worker tooling and security overrides; retain the Go 1.26 minimum and worker's 24-hour release cooldown. Build with Go 1.27.5 and test the minimum series with Go 1.26.12.
+- Dependencies: update Google clients, MCP, Markdown parsing, tracking worker tooling, and CI actions while keeping Go 1.26 support and the worker’s 24-hour release cooldown.
+- CI: use Node 26.15.1 for tracking worker checks and the documentation build to pick up the JSON.parse security fix (#1392). Thanks @joshavant.
+- CI: finish the Pages build/upload job before starting deployment, avoiding intermittent missing-artifact failures in the same-job workflow.
+
 ## 0.49.0 - 2026-12-09
 
 **Highlights:** Sort Gmail searches by newest matching messages, download Drive files through bounded MCP artifacts, and use Calendar labels and Docs dropdowns, with auth recovery improvements and tracking-worker security updates.

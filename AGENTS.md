@@ -11,8 +11,8 @@
 
 - `make` / `make build`: build `bin/gog`.
 - `make tools`: install pinned dev tools into `.tools/`.
-- `make fmt` / `make lint` / `make test` / `make ci`: format, lint, test, full local gate.
-- Run from source: `make gog -- …` builds and runs in one step.
+- `make fmt` formats Go code. `make ci` checks formatting, lint, dead code, tests, Docker toolchain pins, docs and generated skills. It excludes the tracking worker.
+- `make gog -- --help` builds and runs the CLI from source.
 - Tracking worker: `pnpm -C internal/tracking/worker install --frozen-lockfile`, then `make worker-ci`.
 - Remote checks: after `crabbox warmup --keep --timing-json`, hydrate this repository with `crabbox actions hydrate --id <id> --github-runner`; its workflow uses Actions cache semantics that the local adapter does not support. Run `crabbox run --id <id> --timing-json --shell -- "make ci"`, reuse the lease across checks, and stop it when finished with `crabbox stop <id>`.
 - Hooks: `lefthook install` enables pre-commit/pre-push checks.
@@ -52,6 +52,20 @@
 
 - Never commit OAuth client credential JSON files or tokens.
 - Prefer OS keychain backends; use `GOG_KEYRING_BACKEND=file` + `GOG_KEYRING_PASSWORD` only for headless environments.
+
+## Source comments
+
+Write first-party source without explanatory comments. Use clear names and control
+flow. Cover important invariants with tests.
+
+When removing source comments, preserve legal notices, shebangs, required type
+tags, compiler and tooling directives, and comments with a verified external
+consumer. Preserve documentation, runtime strings, docstrings and fixtures.
+Leave generated and vendored code intact. Remove trailing whitespace and redundant
+blank lines left by the removed comments.
+
+Keep the `//go:build integration` constraint that selects the live integration
+tests. [Integration tests](internal/integration/integration_test.go)
 
 ## Shared Maintainer Skills
 

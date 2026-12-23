@@ -15,9 +15,23 @@ gog --help
 gog help drive ls
 ```
 
-`gog help <command>` and `gog <command> --help` are equivalent. Once a help
-flag is present, trailing arguments are ignored so recovery help remains
-available after a malformed command attempt.
+Before `--`, a standalone `--help` or `-h` anywhere prints help for the most
+specific command and exits successfully. This works even after an incomplete
+option, as in `gog drive ls --parent --help`. You can also use `gog help drive ls`.
+For the configured keyring backend, run `gog auth keyring`.
+
+Omit an optional flag to use its default. A missing, empty, or whitespace-only
+value or positional target exits with usage code 2 before the command runs.
+For example, `--account "$account"` fails if the variable is empty, so the
+command cannot silently run under another account. Explicit clears still work
+where documented, such as `gog tasks update LIST TASK --notes ''`.
+
+Option values can start with a dash. Negative numbers and text such as
+`--content "- first item"` work with a space. A registered flag or alias,
+or a token shaped like a long flag such as `--jsn`, signals a missing value.
+Use the equals form to pass such a value literally, as in `--content=--help`.
+Use `--` before positional values that look like flags. A lone `-` still
+works for standard input on commands that support it.
 
 The machine-readable contract is:
 
@@ -181,6 +195,14 @@ failures release the associated file or stream resources.
 Command cancellation also stops in-flight YouTube requests, Chat unread-message
 lookups and sends, and People profile and relation reads.
 
+Gmail sends, imports, and draft creation do not retry the whole request after a
+server error (5xx), including when called through `api call`. Gmail may have
+applied the write before returning the error. Check Sent or Drafts before
+retrying a send or draft creation. For imports and inserts, search the destination
+mailbox by the original Message-ID when available before retrying. Rate-limit and
+authentication retries still apply. Large imports also fail closed if upload
+session setup returns a 5xx; existing resumable sessions retain chunk recovery.
+
 If `sheets append` reports missing update metadata, it returns an error without
 success output or another append attempt. Inspect the spreadsheet before
 retrying: the write may have succeeded despite the incomplete response.
@@ -255,6 +277,30 @@ checks still run on every call.
 `DESCRIPTION`, and `PREFERRED`. Embedded line breaks and terminal controls are
 normalized or escaped so each API occupies one row. Default output and `--json`
 preserve the full Discovery catalog response, including its metadata.
+
+## API endpoints for tests and relays
+
+Generic API commands support service-hosted Discovery documents such as Meet v2
+when the default central Directory returns 404. Explicit
+`GOG_DISCOVERY_BASE_URL` overrides retain their existing behavior.
+
+`GOG_GOOGLE_API_BASE_URL=http(s)://host[:port]` sends Google API requests for
+`https://googleapis.com` and `https://*.googleapis.com` to a test server,
+emulator, proxy, or relay that adds credentials outside gog. Path and query are
+kept and the original host is sent as `X-Forwarded-Host`. While it is set, gog
+attaches no credentials to Google API requests (no OAuth, ADC, service-account,
+`--access-token`, or API-key credentials), does not need stored tokens, and
+refuses cross-origin redirects, so the relay handles any upstream redirects.
+`--account` still selects the account label. Use https for endpoints that are
+not on loopback.
+Discovery documents still use `GOG_DISCOVERY_BASE_URL`; gRPC clients such as
+the Pub/Sub pull used by `gmail watch pull`, Maps/Places API-key calls, and
+downloads from non-googleapis.com URLs are not redirected, and `gog auth` commands
+still talk to Google directly. Invalid values fail
+with a usage error.
+
+Set `GOG_GOOGLE_API_BASE_URL=unix:///absolute/path/to/api.sock` to connect to the
+relay through a Unix socket instead. This mode also needs no gog credentials.
 
 ## MCP discovery
 

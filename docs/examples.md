@@ -44,7 +44,7 @@ includes `calendarId` and retains `CalendarID` for existing scripts.
 ```bash
 gog calendar events --today
 gog calendar events --cal primary --cal colleague@example.com --all-pages --sort start
-gog calendar create --summary "Review" \
+gog calendar create primary --summary "Review" \
   --from "2026-05-06T10:00:00+02:00" \
   --to "2026-05-06T10:30:00+02:00"
 gog calendar create primary --summary "Coffee" \
@@ -172,6 +172,9 @@ media and requires its separate service authorization.
 
 ## Contacts
 
+`gog contacts get ada@example.com` checks all email addresses on the returned
+contacts for an exact, case-insensitive match before using the first search result.
+
 See [contact deduplication](contacts-dedupe.md) and
 [JSON contact updates](contacts-json-update.md).
 
@@ -226,6 +229,10 @@ gog docs raw <docId> --pretty
 ```
 
 ## Sheets
+
+For a named range covering an entire tab, `sheets named-ranges get` quotes
+the tab name in `a1`. Keep those quotes when reusing the value. For example,
+`'A1'` refers to the whole tab named A1, while `A1` refers to a single cell.
 
 `sheets append --values-json` preserves numeric tokens in its outgoing request;
 Google Sheets still applies its own storage precision. Use JSON output to
